@@ -2,32 +2,28 @@ import os
 from datetime import datetime, timedelta
 
 from googleapiclient.discovery import build
-
 from airflow import DAG
 from airflow.decorators import task
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 
-POSTGRES_CONN_ID = 'postgres_localhost'
-YOUTUBE_API_SERVICE_NAME = 'youtube'
-YOUTUBE_API_VERSION = 'v3'
-YOUTUBE_API_KEY = os.environ.get(
-    'YOUTUBE_API_KEY',
-    'AIzaSyBwGfGrVkLsIkJ4Z3ZmXKzTKu_lcosrnTM',
-)
-YOUTUBE_VIDEO_ID = 'q8q3OFFfY6c'
+POSTGRES_CONN_ID = "postgres_localhost"
+YOUTUBE_API_SERVICE_NAME = "youtube"
+YOUTUBE_API_VERSION = "v3"
+YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY")
+YOUTUBE_VIDEO_ID = "q8q3OFFfY6c"
 
 default_args = {
-    'owner': 'airflow',
-    'start_date': datetime(2026, 5, 29),
-    'retries': 1,
-    'retry_delay': timedelta(minutes=5),
+    "owner": "airflow",
+    "start_date": datetime(2026, 5, 29),
+    "retries": 1,
+    "retry_delay": timedelta(minutes=5),
 }
 
 with DAG(
-    dag_id='youtube_comments_dag',
+    dag_id="youtube_comments_dag",
     default_args=default_args,
-    schedule='@daily',
-    tags=['youtube'],
+    schedule="@daily",
+    tags=["youtube"],
     catchup=False,
 ) as dag:
 
@@ -42,7 +38,7 @@ with DAG(
         return (
             youtube.commentThreads()
             .list(
-                part='snippet,replies',
+                part="snippet,replies",
                 videoId=YOUTUBE_VIDEO_ID,
                 maxResults=10,
             )
@@ -52,21 +48,23 @@ with DAG(
     @task()
     def transform_youtube_comments(youtube_comments_data: dict) -> list[dict]:
         """Return one dict per comment thread (multiple rows)."""
-        if not youtube_comments_data or not youtube_comments_data.get('items'):
-            raise ValueError('No YouTube comments returned from extract task')
+        if not youtube_comments_data or not youtube_comments_data.get("items"):
+            raise ValueError("No YouTube comments returned from extract task")
 
         rows = []
-        for item in youtube_comments_data['items']:
-            snippet = item['snippet']['topLevelComment']['snippet']
-            rows.append({
-                'comment_id': item['id'],
-                'video_id': YOUTUBE_VIDEO_ID,
-                'text_original': snippet['textOriginal'],
-                'author_display_name': snippet['authorDisplayName'],
-                'like_count': snippet.get('likeCount', 0),
-                'total_reply_count': item['snippet'].get('totalReplyCount', 0),
-                'published_at': snippet['publishedAt'],
-            })
+        for item in youtube_comments_data["items"]:
+            snippet = item["snippet"]["topLevelComment"]["snippet"]
+            rows.append(
+                {
+                    "comment_id": item["id"],
+                    "video_id": YOUTUBE_VIDEO_ID,
+                    "text_original": snippet["textOriginal"],
+                    "author_display_name": snippet["authorDisplayName"],
+                    "like_count": snippet.get("likeCount", 0),
+                    "total_reply_count": item["snippet"].get("totalReplyCount", 0),
+                    "published_at": snippet["publishedAt"],
+                }
+            )
         return rows
 
     @task()
@@ -76,7 +74,8 @@ with DAG(
         postgres_conn = postgres_hook.get_conn()
         cursor = postgres_conn.cursor()
         try:
-            cursor.execute("""
+            cursor.execute(
+                """
                 CREATE TABLE IF NOT EXISTS youtube_comments (
                     id SERIAL PRIMARY KEY,
                     comment_id VARCHAR(64) NOT NULL UNIQUE,
@@ -87,7 +86,8 @@ with DAG(
                     total_reply_count INT NOT NULL,
                     published_at TIMESTAMP NOT NULL
                 )
-            """)
+            """
+            )
             for row in rows:
                 cursor.execute(
                     """
@@ -99,13 +99,13 @@ with DAG(
                     ON CONFLICT (comment_id) DO NOTHING
                     """,
                     (
-                        row['comment_id'],
-                        row['video_id'],
-                        row['text_original'],
-                        row['author_display_name'],
-                        row['like_count'],
-                        row['total_reply_count'],
-                        row['published_at'],
+                        row["comment_id"],
+                        row["video_id"],
+                        row["text_original"],
+                        row["author_display_name"],
+                        row["like_count"],
+                        row["total_reply_count"],
+                        row["published_at"],
                     ),
                 )
             postgres_conn.commit()
