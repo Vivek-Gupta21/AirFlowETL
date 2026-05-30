@@ -1,0 +1,4 @@
+# Astro Runtime: https://www.astronomer.io/docs/astro/runtime-image-architecture#provider-packages
+apache-airflow-providers-http
+apache-airflow-providers-postgres
+google-api-python-client
